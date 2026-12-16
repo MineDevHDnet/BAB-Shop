@@ -3,10 +3,12 @@ package net.minedevhd.bytebitshop.runtime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.Vec3;
 import net.minedevhd.bytebitshop.ByteBitConfig;
@@ -18,6 +20,9 @@ public final class BotRegistry {
     private final ByteBitApiClient api;
     private final Map<String, String> sources = new ConcurrentHashMap<String, String>();
     private final Map<String, ShopBot> bots = new ConcurrentHashMap<String, ShopBot>();
+    // Shop access and sync completion run on the Minecraft client thread.
+    private final Map<ShopBot, List<Runnable>> syncCallbacks = new HashMap<ShopBot, List<Runnable>>();
+    private WorldClient currentWorld;
     private volatile boolean refreshingSources;
     private volatile long lastSourceRefresh;
 
@@ -41,8 +46,16 @@ public final class BotRegistry {
         });
     }
 
+    private void checkWorld(Minecraft mc) {
+        if (currentWorld == mc.theWorld) return;
+        currentWorld = mc.theWorld;
+        bots.clear();
+        syncCallbacks.clear();
+    }
+
     public void tickScan() {
         Minecraft mc = Minecraft.getMinecraft();
+        checkWorld(mc);
         if (mc.theWorld == null || mc.thePlayer == null) return;
 
         if (!refreshingSources && System.currentTimeMillis() - lastSourceRefresh > config.sourceRefreshSeconds * 1000L)
@@ -71,9 +84,19 @@ public final class BotRegistry {
     public void ensureSynced(final ShopBot bot, boolean force, final Runnable callback) {
         if (bot == null) return;
         long staleAfter = config.botSyncSeconds * 1000L;
-        if (!force && bot.getZone() != null && System.currentTimeMillis() - bot.getLastSync() < staleAfter) {
+        // Back off after failed attempts too. Otherwise a failed API call
+        // is restarted every scan and an opening request can never settle.
+        if (!force && bot.getLastSync() > 0 && System.currentTimeMillis() - bot.getLastSync() < staleAfter) {
             if (callback != null) Minecraft.getMinecraft().addScheduledTask(callback);
             return;
+        }
+        if (callback != null) {
+            List<Runnable> callbacks = syncCallbacks.get(bot);
+            if (callbacks == null) {
+                callbacks = new ArrayList<Runnable>();
+                syncCallbacks.put(bot, callbacks);
+            }
+            callbacks.add(callback);
         }
         if (bot.isSyncing()) return;
 
@@ -87,14 +110,17 @@ public final class BotRegistry {
                 } else {
                     bot.apply(data.zone, data.offers);
                 }
-                if (callback != null) callback.run();
+                List<Runnable> callbacks = syncCallbacks.remove(bot);
+                if (callbacks != null)
+                    for (Runnable waiting : callbacks) waiting.run();
             });
         });
     }
 
     public ShopBot getActiveBot() {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null) return null;
+        checkWorld(mc);
+        if (mc.theWorld == null || mc.thePlayer == null) return null;
         Vec3 position = mc.thePlayer.getPositionVector();
 
         List<ShopBot> candidates = new ArrayList<ShopBot>();
@@ -112,6 +138,7 @@ public final class BotRegistry {
 
     public ShopBot getNearestRecognizedBot(double maxDistance) {
         Minecraft mc = Minecraft.getMinecraft();
+        checkWorld(mc);
         if (mc.theWorld == null || mc.thePlayer == null) return null;
         ShopBot nearest = null;
         double nearestDistance = maxDistance * maxDistance;
@@ -138,6 +165,7 @@ public final class BotRegistry {
     }
 
     public List<ShopBot> loadedBots() {
+        checkWorld(Minecraft.getMinecraft());
         return new ArrayList<ShopBot>(bots.values());
     }
 

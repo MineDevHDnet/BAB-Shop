@@ -2,6 +2,9 @@ package net.minedevhd.bytebitshop;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.gui.GuiChat;
+import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.entity.boss.BossStatus;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.client.ClientCommandHandler;
@@ -23,7 +26,7 @@ import net.minedevhd.bytebitshop.util.Chat;
 import org.lwjgl.input.Keyboard;
 
 public final class ByteBitShopCore {
-    public static final String VERSION = "1.1.0";
+    public static final String VERSION = "1.1.1";
     private static final ByteBitShopCore INSTANCE = new ByteBitShopCore();
 
     private final AtomicBoolean started = new AtomicBoolean(false);
@@ -33,6 +36,26 @@ public final class ByteBitShopCore {
     private NtpClock clock;
     private KeyBinding openKey;
     private int tickCounter;
+    private OpenRequest pendingOpen;
+
+    private static final long OPEN_TIMEOUT_NANOS = 45_000_000_000L;
+
+    private static final class OpenRequest {
+        final WorldClient world;
+        final EntityPlayerSP player;
+        final long startedAt = System.nanoTime();
+        ShopBot bot;
+        boolean waitingForSources;
+
+        OpenRequest(Minecraft mc) {
+            world = mc.theWorld;
+            player = mc.thePlayer;
+        }
+
+        boolean matches(Minecraft mc) {
+            return world == mc.theWorld && player == mc.thePlayer;
+        }
+    }
 
     public static ByteBitShopCore get() {
         return INSTANCE;
@@ -62,6 +85,7 @@ public final class ByteBitShopCore {
 
     public void stop() {
         if (!started.compareAndSet(true, false)) return;
+        pendingOpen = null;
         try { FMLCommonHandler.instance().bus().unregister(this); } catch (Throwable ignored) {}
         try { MinecraftForge.EVENT_BUS.unregister(this); } catch (Throwable ignored) {}
         if (paymentQueue != null && paymentQueue.isBusy()) paymentQueue.cancel();
@@ -72,13 +96,21 @@ public final class ByteBitShopCore {
         if (event.phase != TickEvent.Phase.END || !started.get()) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (paymentQueue != null) paymentQueue.tick();
-        if (mc.isGamePaused()) return;
+        // Drain the hotkey, but never let Enter inside chat or another GUI
+        // open a shop or replace the current screen.
+        while (openKey != null && openKey.isPressed()) {
+            if (!mc.isGamePaused() && mc.currentScreen == null
+                && mc.theWorld != null && mc.thePlayer != null)
+                openNearbyShop();
+        }
 
+        // GuiChat closes itself after dispatching a client command. Opening
+        // directly in processCommand would be overwritten by that close.
+        processOpenRequest(mc);
+
+        if (mc.isGamePaused()) return;
         tickCounter++;
         if (registry != null && tickCounter % 10 == 0) registry.tickScan();
-
-        while (openKey != null && openKey.isPressed())
-            openNearbyShop();
     }
 
     @SubscribeEvent
@@ -93,44 +125,95 @@ public final class ByteBitShopCore {
     }
 
     public void openNearbyShop() {
-        if (registry == null) return;
+        if (!started.get() || registry == null) {
+            Chat.error("ByteBitShop ist nicht aktiviert.");
+            return;
+        }
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer == null || mc.theWorld == null) {
             Chat.error("Du musst auf einem Server sein.");
             return;
         }
 
-        ShopBot active = registry.getActiveBot();
-        if (active != null && !active.getOffers().isEmpty()) {
-            mc.displayGuiScreen(new ClassicShopGui(this, active));
+        // A command or hotkey only queues a request. The client tick opens
+        // the screen once the chat has actually been dismissed.
+        if (pendingOpen == null || !pendingOpen.matches(mc))
+            pendingOpen = new OpenRequest(mc);
+    }
+
+    private void processOpenRequest(Minecraft mc) {
+        OpenRequest request = pendingOpen;
+        if (request == null) return;
+        if (!request.matches(mc)) {
+            pendingOpen = null; // No late GUI after a disconnect or world change.
             return;
         }
-
-        final ShopBot nearest = registry.getNearestRecognizedBot(16D);
-        if (nearest == null) {
-            if (registry.isRefreshingSources())
-                Chat.info("Bot-Liste wird gerade geladen. Versuch es gleich erneut.");
-            else
-                Chat.error("Kein unterstützter Byte-&-Bit-Bot in der Nähe erkannt.");
+        if (System.nanoTime() - request.startedAt >= OPEN_TIMEOUT_NANOS) {
+            pendingOpen = null;
+            Chat.error("Zeitüberschreitung beim Laden des Shops. Bitte erneut /babshop eingeben.");
             return;
         }
-
-        Chat.info("Lade Shopdaten von §f" + nearest.getName() + "§7 ...");
-        registry.ensureSynced(nearest, true, new Runnable() {
-            @Override public void run() {
-                Minecraft mc = Minecraft.getMinecraft();
-                if (nearest.getLastError() != null) {
-                    Chat.error("Shop konnte nicht geladen werden: " + nearest.getLastError());
-                    return;
-                }
-                boolean inZone = nearest.contains(mc.thePlayer.getPositionVector());
-                if (config.requireBotZone && !inZone) {
-                    Chat.error("Shopdaten gefunden, aber du stehst nicht in der Bot-Zone.");
-                    return;
-                }
-                mc.displayGuiScreen(new ClassicShopGui(ByteBitShopCore.this, nearest));
+        if (mc.currentScreen != null) {
+            // Chat may still be closing; other screens must not be replaced.
+            if (!(mc.currentScreen instanceof GuiChat)) {
+                pendingOpen = null;
+                Chat.info("Shopöffnung abgebrochen, da ein anderes Menü geöffnet wurde.");
             }
-        });
+            return;
+        }
+
+        if (request.bot == null) {
+            ShopBot active = registry.getActiveBot();
+            if (active != null && active.getLastSync() > 0
+                && active.getLastError() == null
+                && (!active.isSyncing() || !active.getOffers().isEmpty())) {
+                // An already recognized zone must be used even if its catalog
+                // is empty (not a different, merely nearby bot).
+                showShop(mc, active);
+                return;
+            }
+
+            ShopBot target = active != null ? active : registry.getNearestRecognizedBot(16D);
+            if (target == null) {
+                if (registry.isRefreshingSources()) {
+                    if (!request.waitingForSources)
+                        Chat.info("Bot-Liste wird geladen. Der Shop öffnet sich anschließend automatisch.");
+                    request.waitingForSources = true;
+                    return;
+                }
+                pendingOpen = null;
+                Chat.error("Kein unterstützter Byte-&-Bit-Bot in der Nähe erkannt.");
+                return;
+            }
+
+            request.bot = target;
+            Chat.info("Lade Shopdaten von §f" + target.getName() + "§7 ...");
+            registry.ensureSynced(target, true, null);
+        }
+
+        // Keep the request until the existing or newly started sync finishes.
+        // No callback can be lost when a background sync is already running.
+        if (request.bot.isSyncing()) return;
+        showShop(mc, request.bot);
+    }
+
+    private void showShop(Minecraft mc, ShopBot bot) {
+        pendingOpen = null;
+        if (bot.getLastError() != null) {
+            Chat.error("Shop konnte nicht geladen werden: " + bot.getLastError());
+            return;
+        }
+        if (bot.getZone() == null) {
+            Chat.error("Der Bot hat keine unterstützte Shop-Zone geliefert.");
+            return;
+        }
+        if (config.requireBotZone && !bot.contains(mc.thePlayer.getPositionVector())) {
+            Chat.error("Shopdaten gefunden, aber du stehst nicht in der Bot-Zone.");
+            return;
+        }
+        if (bot.getOffers().isEmpty())
+            Chat.info("Der Shop ist verfügbar, enthält aber derzeit keine Angebote.");
+        mc.displayGuiScreen(new ClassicShopGui(this, bot));
     }
 
     public void refreshSources(final boolean chatFeedback) {

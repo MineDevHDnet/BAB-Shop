@@ -3,7 +3,7 @@
   "name": "ByteBitShop",
   "mainClass": "net.minedevhd.bytebitshop.ByteBitShopAddon",
   "description": "Byte & Bit Botshop-GUI im klassischen GrieferUtils-Stil mit Suche, Einkaufsliste und Checkout.",
-  "version": 4,
+  "version": 5,
   "author": "MineDev_HD",
   "category": 2
 }
