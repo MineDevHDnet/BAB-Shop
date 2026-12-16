@@ -27,7 +27,7 @@ jobs:
         run: /tmp/gradle-2.14.1/bin/gradle --no-daemon --stacktrace clean build
       - name: Verify JAR
         run: |
-          JAR=build/libs/ByteBitShop-1.1.1.jar
+          JAR=build/libs/ByteBitShop-1.1.2.jar
           test -f "$JAR"
           unzip -t "$JAR"
           unzip -l "$JAR" | grep 'net/minedevhd/bytebitshop/ByteBitShopCore.class'
@@ -35,17 +35,17 @@ jobs:
       - name: Upload test JAR
         uses: actions/upload-artifact@v4
         with:
-          name: ByteBitShop-1.1.1
-          path: build/libs/ByteBitShop-1.1.1.jar
+          name: ByteBitShop-1.1.2
+          path: build/libs/ByteBitShop-1.1.2.jar
           if-no-files-found: error
-      - name: Publish v1.1.1 release
+      - name: Publish v1.1.2 release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=v1.1.1
-          JAR=build/libs/ByteBitShop-1.1.1.jar
+          TAG=v1.1.2
+          JAR=build/libs/ByteBitShop-1.1.2.jar
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "ByteBitShop 1.1.1" --notes "ByteBitShop 1.1.1: Fix für /babshop und Enter; wartet auf das Schließen des Chats und laufende Shop-Synchronisierungen. Keine verspäteten Shopfenster nach Weltwechsel."
+            gh release create "$TAG" --title "ByteBitShop 1.1.2" --notes "ByteBitShop 1.1.2: Mittiger Shop-Hinweis oben, Standard-Hotkey Z mit einmaliger Migration von Enter; bestehende benutzerdefinierte Tasten bleiben erhalten."
           fi
           gh release upload "$TAG" "$JAR" --clobber

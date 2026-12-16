@@ -15,7 +15,9 @@ public final class ByteBitConfig {
 
     public String staticApiUrl = "https://api.grieferutils.l3g7.dev/v6/";
     public List<String> additionalBotSources = new ArrayList<String>();
-    public int openKeyCode = Keyboard.KEY_RETURN;
+    public int openKeyCode = Keyboard.KEY_Z;
+    // One-time migration of the old Enter binding, including options.txt.
+    public boolean zKeyMigrated;
     public int paymentDelayMs = 2500;
     public boolean requireBotZone = true;
     public boolean showHudHint = true;
@@ -36,6 +38,8 @@ public final class ByteBitConfig {
                 ByteBitConfig config = GSON.fromJson(reader, ByteBitConfig.class);
                 if (config == null) config = new ByteBitConfig();
                 if (config.additionalBotSources == null) config.additionalBotSources = new ArrayList<String>();
+                if (!config.zKeyMigrated && config.openKeyCode == Keyboard.KEY_RETURN)
+                    config.openKeyCode = Keyboard.KEY_Z;
                 config.paymentDelayMs = 2500;
                 config.sourceRefreshSeconds = Math.max(30, config.sourceRefreshSeconds);
                 config.botSyncSeconds = Math.max(5, config.botSyncSeconds);

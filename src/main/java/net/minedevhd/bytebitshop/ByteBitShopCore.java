@@ -5,7 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.multiplayer.WorldClient;
-import net.minecraft.entity.boss.BossStatus;
+import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
@@ -26,7 +26,7 @@ import net.minedevhd.bytebitshop.util.Chat;
 import org.lwjgl.input.Keyboard;
 
 public final class ByteBitShopCore {
-    public static final String VERSION = "1.1.1";
+    public static final String VERSION = "1.1.2";
     private static final ByteBitShopCore INSTANCE = new ByteBitShopCore();
 
     private final AtomicBoolean started = new AtomicBoolean(false);
@@ -95,12 +95,15 @@ public final class ByteBitShopCore {
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !started.get()) return;
         Minecraft mc = Minecraft.getMinecraft();
+        migrateOpenKey(mc);
         if (paymentQueue != null) paymentQueue.tick();
-        // Drain the hotkey, but never let Enter inside chat or another GUI
-        // open a shop or replace the current screen.
+        // Drain the hotkey, but only use it in a shop context and never
+        // while typing in chat or using another GUI.
         while (openKey != null && openKey.isPressed()) {
             if (!mc.isGamePaused() && mc.currentScreen == null
-                && mc.theWorld != null && mc.thePlayer != null)
+                && mc.theWorld != null && mc.thePlayer != null && registry != null
+                && (registry.getActiveBot() != null
+                    || (!config.requireBotZone && registry.getNearestRecognizedBot(16D) != null)))
                 openNearbyShop();
         }
 
@@ -113,15 +116,36 @@ public final class ByteBitShopCore {
         if (registry != null && tickCounter % 10 == 0) registry.tickScan();
     }
 
+    private void migrateOpenKey(Minecraft mc) {
+        if (config == null || config.zKeyMigrated || openKey == null || mc.gameSettings == null)
+            return;
+        // The old key may also be stored in Minecraft's options.txt.
+        // Perform the migration once, after key bindings have been loaded.
+        // Deliberately configured non-Enter bindings remain unchanged.
+        if (config.openKeyCode == Keyboard.KEY_Z && openKey.getKeyCode() == Keyboard.KEY_RETURN) {
+            mc.gameSettings.setOptionKeyBinding(openKey, Keyboard.KEY_Z);
+            KeyBinding.resetKeyBindingArrayAndHash();
+        }
+        config.zKeyMigrated = true;
+        config.save();
+    }
+
     @SubscribeEvent
-    public void onOverlay(RenderGameOverlayEvent.Text event) {
-        if (!started.get() || config == null || !config.showHudHint || registry == null) return;
-        ShopBot bot = registry.getActiveBot();
-        if (bot == null) return;
-        String keyName = Keyboard.getKeyName(openKey == null ? config.openKeyCode : openKey.getKeyCode());
-        BossStatus.bossName = "Botshop-Gui verfügbar! [" + keyName + "]";
-        BossStatus.statusBarTime = 1;
-        BossStatus.healthScale = 0.0F;
+    public void onOverlay(RenderGameOverlayEvent.Post event) {
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL
+            || !started.get() || config == null || !config.showHudHint || registry == null)
+            return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.theWorld == null || mc.thePlayer == null || mc.gameSettings.hideGUI
+            || mc.currentScreen != null || mc.fontRendererObj == null
+            || registry.getActiveBot() == null)
+            return;
+
+        int keyCode = openKey == null ? config.openKeyCode : openKey.getKeyCode();
+        String keyName = keyCode == 0 ? "/babshop" : GameSettings.getKeyDisplayString(keyCode);
+        String hint = "Shopmenü erkannt: Öffne mit " + keyName;
+        float x = (event.resolution.getScaledWidth() - mc.fontRendererObj.getStringWidth(hint)) / 2.0F;
+        mc.fontRendererObj.drawStringWithShadow(hint, x, 6.0F, 0xFFFFFF);
     }
 
     public void openNearbyShop() {

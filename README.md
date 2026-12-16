@@ -1,4 +1,4 @@
-# ByteBitShop 1.1.1
+# ByteBitShop 1.1.2
 
 Eigenständiges LabyMod-3-Addon und Forge-1.8.9-Mod für **Byte-&-Bit-Botshops auf GrieferGames**, jetzt mit einer **klassischen, GrieferUtils-artigen Botshop-GUI**.
 
@@ -14,7 +14,7 @@ Die GUI wurde eigenständig umgesetzt. Keine GrieferUtils-Laufzeitabhängigkeit.
 - Verfügbarkeitsangaben (verfügbar / knapp / ausverkauft)
 - Gleicher Preis gruppiert mehrere Item-Komponenten zu einem Kaufvorgang
 - Warenkorbsumme im Titel und grüner Kaufknopf in der mittleren Trennspalte
-- Hotkey **Enter** sowie Hinweis als Bossbar bei Erkennung einer Bot-Zone
+- Hotkey **Z** und mittiger Texthinweis am oberen Bildschirmrand: „Shopmenü erkannt: Öffne mit Z“
 - Erkennung über die von GrieferUtils verwendeten BotSources und die signierte Byte-&-Bit-API
 
 ## Bewusst sicherere Unterschiede
@@ -26,11 +26,11 @@ Die GUI wurde eigenständig umgesetzt. Keine GrieferUtils-Laufzeitabhängigkeit.
 
 ## Installation
 
-Die heruntergeladene `ByteBitShop-1.1.1.jar` nach `.minecraft/LabyMod/addons-1.8/` für LabyMod 3 oder nach `.minecraft/mods/` für Forge 1.8.9 legen. Nicht beide Varianten gleichzeitig installieren.
+Die heruntergeladene `ByteBitShop-1.1.2.jar` nach `.minecraft/LabyMod/addons-1.8/` für LabyMod 3 oder nach `.minecraft/mods/` für Forge 1.8.9 legen. Nicht beide Varianten gleichzeitig installieren.
 
 ## Bedienung
 
-- **Enter** — Shop innerhalb einer unterstützten Bot-Zone öffnen
+- **Z** — Shop innerhalb einer unterstützten Bot-Zone öffnen (einstellbar unter Optionen → Steuerung → ByteBitShop; der Texthinweis passt sich an)
 - **Klick auf Angebot** — den Kaufvorgang einschließlich aller zugehörigen Paketartikel zur Einkaufsliste hinzufügen
 - **Klick auf Einkaufsliste links** — einen Kaufvorgang entfernen
 - **Grüner Smaragd** — Einkaufsliste kaufen
@@ -41,7 +41,7 @@ Die heruntergeladene `ByteBitShop-1.1.1.jar` nach `.minecraft/LabyMod/addons-1.8
 - `/babshop cancel` — ausstehende Zahlungen abbrechen
 - `/babshop config` — Konfigurationspfad
 
-Konfiguration: `.minecraft/config/bytebitshop.json`.
+Konfiguration: `.minecraft/config/bytebitshop.json`. Der bisherige Standard Enter wird beim Update einmalig auf Z umgestellt; andere gespeicherte Tastenbelegungen bleiben erhalten.
 
 ## Quellcode und Lizenz
 
