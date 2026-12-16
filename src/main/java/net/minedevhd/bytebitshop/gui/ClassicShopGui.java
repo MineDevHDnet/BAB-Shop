@@ -46,6 +46,10 @@ public final class ClassicShopGui extends GuiScreen {
     private static final int W = 176;
     private static final int H = 17 + ROWS * 18 + 7;
     private static final int SLOT = 18;
+    private static final int SEARCH_X = 84;
+    private static final int SEARCH_Y = 3;
+    private static final int SEARCH_W = 84;
+    private static final int SEARCH_H = 13;
     private static final int SCROLL_X = 180;
     private static final int SCROLL_Y = 18;
     private static final int SCROLL_H = ROWS * SLOT - 1;
@@ -56,7 +60,7 @@ public final class ClassicShopGui extends GuiScreen {
     private final List<CatalogEntry> filtered = new ArrayList<CatalogEntry>();
     private final List<CatalogEntry> cartSlots = new ArrayList<CatalogEntry>();
     private final ItemStack divider = new ItemStack(Blocks.stained_glass_pane, 1, 15);
-    private final ItemStack empty = new ItemStack(Blocks.stained_glass_pane, 1, 14);
+    private final ItemStack emptyCart = new ItemStack(Items.redstone, 1);
     private final ItemStack buy = new ItemStack(Items.emerald, 1);
 
     private GuiTextField search;
@@ -71,7 +75,7 @@ public final class ClassicShopGui extends GuiScreen {
         this.core = core;
         this.bot = bot;
         divider.setStackDisplayName("§f§l⬅ Einkaufsliste");
-        empty.setStackDisplayName("§cAusverkauft");
+        emptyCart.setStackDisplayName("§cKeine Items im Warenkorb");
         buy.setStackDisplayName("§a§lKaufen");
     }
 
@@ -81,9 +85,11 @@ public final class ClassicShopGui extends GuiScreen {
         left = (width - (W + 16)) / 2;
         top = (height - H) / 2;
         String oldSearch = search == null ? "" : search.getText();
-        search = new GuiTextField(0, fontRendererObj, left + 85, top + 4, 78, 12);
+        search = new GuiTextField(0, fontRendererObj, left + SEARCH_X,
+            top + SEARCH_Y, SEARCH_W, SEARCH_H);
         search.setMaxStringLength(80);
-        search.setEnableBackgroundDrawing(false);
+        // Keep the vanilla border and dark input background against the chest.
+        search.setEnableBackgroundDrawing(true);
         search.setTextColor(0xFFFFFF);
         search.setText(oldSearch);
         search.setFocused(true);
@@ -114,8 +120,12 @@ public final class ClassicShopGui extends GuiScreen {
         renderTitle();
         if (search != null) {
             search.drawTextBox();
-            if (search.getText().isEmpty() && !search.isFocused())
-                fontRendererObj.drawString("§8Suchen", left + 87, top + 6, 0x888888);
+            // The input starts focused; show its placeholder even then, with
+            // enough room for the blinking caret on the left.
+            if (search.getText().isEmpty())
+                fontRendererObj.drawStringWithShadow("Suchen...",
+                    left + SEARCH_X + (search.isFocused() ? 10 : 4),
+                    top + SEARCH_Y + (SEARCH_H - 8) / 2, 0xAAAAAA);
         }
 
         ItemStack tooltipStack = null;
@@ -141,13 +151,14 @@ public final class ClassicShopGui extends GuiScreen {
 
             // Column 1: dividing panes and checkout button in the center.
             if (row == 3) {
-                if (!currentCart.isEmpty()) {
-                    renderItem(buy, slotX(1), sy);
-                    if (hoverRow == row && hoverCol == 1)
-                        customTooltip = core.getPaymentQueue().isBusy()
+                boolean cartEmpty = cart.isEmpty();
+                renderItem(cartEmpty ? emptyCart : buy, slotX(1), sy);
+                if (hoverRow == row && hoverCol == 1)
+                    customTooltip = cartEmpty
+                        ? "§cKeine Items im Warenkorb"
+                        : core.getPaymentQueue().isBusy()
                             ? "§cEine Zahlung läuft bereits."
                             : "§aKaufen §7(" + money(cart.total()) + "§7)";
-                }
             } else {
                 renderItem(divider, slotX(1), sy);
                 if (hoverRow == row && hoverCol == 1)
@@ -211,10 +222,14 @@ public final class ClassicShopGui extends GuiScreen {
     private void renderTitle() {
         String total = money(cart.total());
         boolean busy = core.getPaymentQueue().isBusy();
-        fontRendererObj.drawString(
-            busy ? "§cZahlung..." : (cart.isEmpty() ? "§0" : "§0" + total),
-            left + 8, top + 6, 0x202020
-        );
+        String title = busy ? "§cZahlung..." : (cart.isEmpty() ? "" : "§0" + total);
+        int maxTitleWidth = SEARCH_X - 12;
+        // Very large totals must not run into the search field. The full
+        // amount remains visible in the emerald's checkout tooltip.
+        if (fontRendererObj.getStringWidth(title) > maxTitleWidth)
+            title = fontRendererObj.trimStringToWidth(title,
+                maxTitleWidth - fontRendererObj.getStringWidth("...")) + "...";
+        fontRendererObj.drawString(title, left + 8, top + 6, 0x202020);
     }
 
     private void renderScrollBar(int mouseX, int mouseY) {
@@ -407,7 +422,10 @@ public final class ClassicShopGui extends GuiScreen {
     }
 
     private void checkout() {
-        if (cart.isEmpty()) return;
+        if (cart.isEmpty()) {
+            message("§cKeine Items im Warenkorb");
+            return;
+        }
         if (core.getPaymentQueue().isBusy()) {
             message("§cEine Zahlung läuft bereits.");
             return;

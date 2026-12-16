@@ -1,4 +1,4 @@
-# ByteBitShop 1.1.2
+# ByteBitShop 1.1.3
 
 Eigenständiges LabyMod-3-Addon und Forge-1.8.9-Mod für **Byte-&-Bit-Botshops auf GrieferGames**, jetzt mit einer **klassischen, GrieferUtils-artigen Botshop-GUI**.
 
@@ -8,12 +8,12 @@ Die GUI wurde eigenständig umgesetzt. Keine GrieferUtils-Laufzeitabhängigkeit.
 
 - Klassische 7×7-Anzeigenfläche im Minecraft-Kistenstil mit 49 Angeboten pro Seite
 - Linke Einkaufsliste mit 7 Artikel-Slots (Paketkäufe belegen entsprechend mehrere Slots)
-- Suchfeld (Itemname, Originalname, Lore und Preis)
+- Sichtbares Suchfeld mit Rahmen, dunklem Hintergrund und Platzhalter (Itemname, Originalname, Lore und Preis)
 - Scrollleiste und Mausrad für weitere Angebote
 - Ausverkaufte Angebote markiert, Lagerbestand direkt im Tooltip
 - Verfügbarkeitsangaben (verfügbar / knapp / ausverkauft)
 - Gleicher Preis gruppiert mehrere Item-Komponenten zu einem Kaufvorgang
-- Warenkorbsumme im Titel und grüner Kaufknopf in der mittleren Trennspalte
+- Warenkorbsumme im Titel; Smaragd zum Kaufen, Redstone bei leerem Warenkorb mit Hinweis „Keine Items im Warenkorb“
 - Hotkey **Z** und mittiger Texthinweis am oberen Bildschirmrand: „Shopmenü erkannt: Öffne mit Z“
 - Erkennung über die von GrieferUtils verwendeten BotSources und die signierte Byte-&-Bit-API
 
@@ -26,7 +26,7 @@ Die GUI wurde eigenständig umgesetzt. Keine GrieferUtils-Laufzeitabhängigkeit.
 
 ## Installation
 
-Die heruntergeladene `ByteBitShop-1.1.2.jar` nach `.minecraft/LabyMod/addons-1.8/` für LabyMod 3 oder nach `.minecraft/mods/` für Forge 1.8.9 legen. Nicht beide Varianten gleichzeitig installieren.
+Die heruntergeladene `ByteBitShop-1.1.3.jar` nach `.minecraft/LabyMod/addons-1.8/` für LabyMod 3 oder nach `.minecraft/mods/` für Forge 1.8.9 legen. Nicht beide Varianten gleichzeitig installieren.
 
 ## Bedienung
 
